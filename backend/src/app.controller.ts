@@ -1,24 +1,23 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { AppService } from './app.service';
+import { DataSource } from 'typeorm';
 
 @Controller()
 export class AppController {
-  constructor(private readonly appService: AppService) {}
-
-  @Get()
-  getHello(): string {
-    return this.appService.getHello();
+  constructor(private readonly appService: AppService, private readonly dataSource: DataSource) {}
+  @Get() getHello(): string { return this.appService.getHello(); }
+  @Get('health') async getHealth() {
+    try { await this.dataSource.query('SELECT 1'); return { status: 'ok', database: 'connected', timestamp: new Date().toISOString() }; }
+    catch { throw new ServiceUnavailableException({ status: 'error', database: 'disconnected' }); }
   }
-
-  // Endpoint para el requisito /health
-  @Get('health')
-  getHealth() {
-    return { status: 'ok', timestamp: new Date().toISOString() };
+  @Get('version') getVersion() {
+    return { version: process.env.APP_VERSION || '0.1.0', commit: process.env.GIT_COMMIT || 'local' };
   }
-
-  // Endpoint para el requisito /version
-  @Get('version')
-  getVersion() {
-    return { version: '0.1.0', commit: 'local' };
+  @Get('metrics') async getMetrics() {
+    const result = await this.dataSource.query(`SELECT
+      (SELECT COUNT(*)::int FROM users) AS users,
+      (SELECT COUNT(*)::int FROM rooms) AS rooms,
+      (SELECT COUNT(*)::int FROM reservations) AS reservations`);
+    return { uptimeSeconds: Math.floor(process.uptime()), ...result[0], memoryBytes: process.memoryUsage().rss };
   }
 }

@@ -104,6 +104,7 @@
       dibujarEstructura();
       refresh();
     });
+    if (K.API_READY) { dibujarEstructura(); refresh(); }
 
     K.bindDates(inEl, outEl, refresh);
     gEl.addEventListener('change', refresh);

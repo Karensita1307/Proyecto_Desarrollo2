@@ -4,7 +4,14 @@
 (function () {
   const K = (window.Kajuol = {});
   const DAY = 864e5;
-  const API_URL = 'http://localhost:3000';
+  const API_URL = (window.HOTEL_API_URL || 'http://localhost:3000').replace(/\/$/, '');
+  K.API_URL = API_URL;
+  K.api = async (path, options = {}) => {
+    const response = await fetch(`${API_URL}${path}`, { headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }, ...options });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || 'No fue posible comunicarse con el servidor.');
+    return data;
+  };
 
   /* ---------- Fechas ---------- */
   const pad = (n) => String(n).padStart(2, '0');
@@ -33,8 +40,7 @@
   K.init = async function() {
     try {
       // 1. Cargar Tipos
-      const resTypes = await fetch(`${API_URL}/rooms/types`);
-      const tiposDB = await resTypes.json();
+      const tiposDB = await K.api('/rooms/types');
       
       const mapaIds = { 'Estándar': 'estandar', 'Familiar': 'familiar', 'Suite': 'suite' };
       
@@ -56,13 +62,12 @@
       });
 
       // 2. Cargar Habitaciones físicas
-      const resRooms = await fetch(`${API_URL}/rooms`);
-      const roomsDB = await resRooms.json();
+      const roomsDB = await K.api('/rooms');
       
       K.ROOMS = roomsDB.map(r => ({
-        id: r.id, // El ID de la base de datos (UUID)
+        id: r.id, // UUID de Neon
         numero: r.numero,
-        floor: parseInt(r.numero.charAt(0)), // Asumimos que 101 es piso 1
+        floor: parseInt(r.numero.charAt(0)),
         type: mapaIds[r.type.nombre] || r.type.nombre.toLowerCase(),
         estadoOperativo: r.estado
       }));
@@ -77,7 +82,7 @@
   };
 
   // Ejecutamos la carga automáticamente
-  K.init();
+  K.ready = K.init();
 
   /* ---------- Temporada alta: 15 dic a 15 ene y 15 jun a 15 jul (+20 %) ---------- */
   K.SURCHARGE = 0.2;
@@ -108,33 +113,26 @@
     return '';
   };
 
-  /* ---------- Disponibilidad (Consulta al backend) ---------- */
+  /* ---------- Reservas persistidas en PostgreSQL (Neon) ---------- */
+  const typeIdFromRoom = (room) => room?.type?.nombre === 'Estándar' ? 'estandar' : room?.type?.nombre?.toLowerCase();
+  K.createReservation = async (payload) => {
+    const result = await K.api('/reservations', { method: 'POST', body: JSON.stringify(payload) });
+    return K.normalizeReservation(result);
+  };
+  K.findReservation = async (code) => K.normalizeReservation(await K.api(`/reservations/code/${encodeURIComponent(code)}`));
+  K.cancelReservation = async (code) => K.normalizeReservation(await K.api(`/reservations/code/${encodeURIComponent(code)}/cancel`, { method: 'PATCH' }));
+  K.normalizeReservation = (r) => ({
+    code: r.codigo, roomId: r.room?.numero || r.room?.id, roomUuid: r.room?.id,
+    typeId: typeIdFromRoom(r.room), in: String(r.fechaLlegada).slice(0, 10), out: String(r.fechaSalida).slice(0, 10),
+    guests: r.huespedes, name: r.user?.nombre || 'Huésped', email: r.user?.email || '', total: Number(r.total), fee: Number(r.cargoCancelacion || 0),
+    status: ({ pendiente: 'Pendiente', confirmada: 'Confirmada', en_curso: 'En curso', finalizada: 'Finalizada', cancelada: 'Cancelada' })[r.estado] || r.estado,
+    createdAt: r.createdAt,
+  });
+  K.status = (r) => r.status || 'Confirmada';
+  K.freeCancel = (r) => new Date(`${r.in}T00:00:00`).getTime() - Date.now() >= 48 * 60 * 60 * 1000;
   K.getFreeRooms = async (typeId, inISO, outISO) => {
-    try {
-      const res = await fetch(`${API_URL}/rooms/available?in=${inISO}&out=${outISO}&type=${typeId}`);
-      if (res.ok) return await res.json();
-    } catch (e) {
-      console.warn("Fallback a cálculo local por error de red");
-    }
-    
-    // Fallback: Si la API falla, asumimos que todas están libres
-    return K.ROOMS.filter(r => r.type === typeId);
-  };
-
-  /* ---------- Reservas (localStorage de respaldo) ---------- */
-  const KEY = 'kajuol.reservas';
-  let mem = [];
-  K.store = {
-    all() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return mem; } },
-    save(list) { mem = list; try { localStorage.setItem(KEY, JSON.stringify(list)); } catch (e) {} },
-    find(code) { return this.all().find((r) => r.code === code.trim().toUpperCase()); },
-    add(res) { const list = this.all(); list.push(res); this.save(list); },
-    update(code, patch) { const list = this.all().map((r) => (r.code === code ? Object.assign({}, r, patch) : r)); this.save(list); },
-  };
-
-  K.newCode = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    return 'KAJ-' + Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    try { return await K.api(`/rooms/available?in=${encodeURIComponent(inISO)}&out=${encodeURIComponent(outISO)}&type=${encodeURIComponent(typeId)}`); }
+    catch (error) { console.error(error); return []; }
   };
 
   /* ---------- Parámetros de la URL ---------- */

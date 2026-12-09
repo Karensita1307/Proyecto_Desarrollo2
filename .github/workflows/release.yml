@@ -1,0 +1,30 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build and package
+        run: |
+          cd backend
+          npm ci
+          npm run build
+          cd ..
+          mkdir -p release
+          zip -r "release/hotel-kajuol-${GITHUB_REF_NAME}.zip" backend frontend compose.yaml README.md -x '*/node_modules/*' '*/.env'
+          cd release
+          sha256sum *.zip > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/*.zip
+            release/SHA256SUMS.txt
+          generate_release_notes: true

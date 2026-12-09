@@ -1,18 +1,20 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { ReservationsService } from './reservations.service';
+import { Reservation } from '../entities/reservation.entity';
 
 describe('ReservationsService', () => {
   let service: ReservationsService;
-
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [ReservationsService],
+      providers: [
+        ReservationsService,
+        { provide: getRepositoryToken(Reservation), useValue: { find: vi.fn(), findOne: vi.fn() } },
+        { provide: DataSource, useValue: { transaction: vi.fn() } },
+      ],
     }).compile();
-
     service = module.get<ReservationsService>(ReservationsService);
   });
-
-  it('should be defined', () => {
-    expect(service).toBeDefined();
-  });
+  it('should be defined', () => expect(service).toBeDefined());
 });

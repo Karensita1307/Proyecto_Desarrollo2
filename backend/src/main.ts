@@ -1,18 +1,33 @@
 import { NestFactory } from '@nestjs/core';
+import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  // Permite que el frontend (en otro origen) llame a la API
   app.enableCors({
-    origin: true,
+    origin: [
+      'http://localhost:5500',
+      'http://127.0.0.1:5500',
+    ],
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
     credentials: true,
   });
 
-  const port = process.env.PORT ?? 3000;
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: false,
+    }),
+  );
+
+  const port = Number(process.env.PORT || 3000);
+
   await app.listen(port, '0.0.0.0');
+
   console.log(`Hotel Kajuol API escuchando en el puerto ${port}`);
 }
 
-bootstrap(); // <-- OJO AQUÍ: Sin la palabra 'await' al principio
+bootstrap();
+

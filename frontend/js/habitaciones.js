@@ -18,6 +18,7 @@
     const type = () => document.querySelector('input[name="tipo"]:checked').value;
 
     async function render() {
+      if (!K.API_READY) return;
       pOut.textContent = `Hasta ${K.fmt(+pEl.value)}`;
       const err = K.checkRange(inEl.value, outEl.value);
       $('f-in-err').textContent = err;
@@ -27,14 +28,15 @@
       const shown = K.TYPE_ORDER.map((id) => K.TYPES[id]).filter((t) =>
         (type() === 'todas' || t.id === type()) && t.capacity >= guests && t.rate <= +pEl.value);
 
-      const cards = shown.map(async (t) => {
+      const cards = await Promise.all(shown.map(async (t) => {
 const freeRoomsArray = err ? K.ROOMS.filter((r) => r.type === t.id) : await K.getFreeRooms(t.id, inEl.value, outEl.value);
 const free = freeRoomsArray.length;
         const q = nights ? K.quote(t.id, inEl.value, outEl.value) : null;
         const sold = !err && free === 0;
         const href = `reservar.html?type=${t.id}&in=${inEl.value}&out=${outEl.value}&g=${guests}`;
         return { t, free, q, sold, href };
-      }).sort((a, b) => a.sold - b.sold);
+      }));
+      cards.sort((a, b) => Number(a.sold) - Number(b.sold));
 
       if (!cards.length) {
         list.innerHTML = `<div class="empty"><h2>Ninguna habitación coincide</h2><p>Prueba con menos huéspedes o sube el precio máximo por noche.</p><button class="btn btn-ink" type="button" id="reset-empty">Quitar filtros</button></div>`;

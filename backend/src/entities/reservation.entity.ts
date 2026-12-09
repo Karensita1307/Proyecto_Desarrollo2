@@ -30,6 +30,9 @@ export class Reservation {
   @Column('decimal', { precision: 10, scale: 2 })
   total: number;
 
+  @Column('decimal', { precision: 10, scale: 2, default: 0 })
+  cargoCancelacion: number;
+
   @Column({
     type: 'enum',
     enum: ReservationStatus,

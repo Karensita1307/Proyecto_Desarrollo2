@@ -1,0 +1,50 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Etiqueta de imagen existente para recuperación (ej. sha-abc1234)'
+        required: false
+        type: string
+permissions:
+  contents: read
+  packages: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Define image tag
+        id: meta
+        run: |
+          if [ -n "${{ inputs.image_tag }}" ]; then TAG="${{ inputs.image_tag }}"; else TAG="sha-${GITHUB_SHA::7}"; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/hotel-kajuol-api:${{ steps.meta.outputs.tag }}
+      - name: Trigger Render deployment
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          IMAGE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          test -n "$DEPLOY_HOOK" || (echo 'Falta configurar RENDER_DEPLOY_HOOK' && exit 1)
+          curl --fail --silent --show-error -X POST "$DEPLOY_HOOK"
+      - name: Smoke test
+        env:
+          API_URL: ${{ secrets.PUBLIC_API_URL }}
+        run: |
+          test -n "$API_URL" || (echo 'Falta configurar PUBLIC_API_URL' && exit 1)
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent "$API_URL/health"; then exit 0; fi
+            sleep 15
+          done
+          echo 'El smoke test no pudo confirmar el servicio' && exit 1

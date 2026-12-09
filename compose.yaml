@@ -1,0 +1,47 @@
+services:
+  api:
+    build: ./backend
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL:-postgresql://hotel:hotel_local@db:5432/hotel_kajuol}
+      JWT_SECRET: ${JWT_SECRET:-local-only-change-me}
+      CORS_ORIGINS: http://localhost:8080
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrador}
+      RECEPTION_EMAIL: ${RECEPTION_EMAIL:-}
+      RECEPTION_PASSWORD: ${RECEPTION_PASSWORD:-}
+      RECEPTION_NAME: ${RECEPTION_NAME:-Recepcionista}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: hotel
+      POSTGRES_PASSWORD: hotel_local
+      POSTGRES_DB: hotel_kajuol
+    volumes:
+      - hotel_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hotel -d hotel_kajuol"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  hotel_data:
