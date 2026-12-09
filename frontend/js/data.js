@@ -4,7 +4,7 @@
 (function () {
   const K = (window.Kajuol = {});
   const DAY = 864e5;
-  const API_URL = (window.HOTEL_API_URL || 'http://localhost:3000').replace(/\/$/, '');
+  const API_URL = (window.HOTEL_API_URL || 'https://proyecto-desarrollo2.onrender.com').replace(/\/$/, '');
   K.API_URL = API_URL;
   K.api = async (path, options = {}) => {
     const response = await fetch(`${API_URL}${path}`, { headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }, ...options });
