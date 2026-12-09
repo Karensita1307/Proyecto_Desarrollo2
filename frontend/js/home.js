@@ -5,6 +5,7 @@
    ===================================================== */
 (function () {
   const K = window.Kajuol;
+  
   document.addEventListener('DOMContentLoaded', () => {
     const list = document.getElementById('windows');
     const form = document.getElementById('book');
@@ -17,34 +18,54 @@
     // Ventanas: piso 3 arriba, piso 1 abajo
     const rows = [3, 2, 1];
     const items = [];
-    rows.forEach((floor) => K.ROOMS.filter((r) => r.floor === floor).forEach((room) => {
-      const li = document.createElement('li');
-      li.innerHTML = '<span class="win"><span class="tip"></span></span>';
-      list.appendChild(li);
-      items.push({ room, li, win: li.firstChild });
-    }));
+    
+    // Esperamos a que K.ROOMS se llene desde la API
+    const dibujarEstructura = () => {
+      list.innerHTML = ''; // Limpiar si ya había algo
+      items.length = 0;
+      rows.forEach((floor) => K.ROOMS.filter((r) => r.floor === floor).forEach((room) => {
+        const li = document.createElement('li');
+        li.innerHTML = '<span class="win"><span class="tip"></span></span>';
+        list.appendChild(li);
+        items.push({ room, li, win: li.firstChild });
+      }));
+    };
 
     const d = K.defaults();
     inEl.value = d.in; outEl.value = d.out; gEl.value = String(d.guests);
 
     let booted = false;
 
-    function refresh() {
+    async function refresh() {
+      if (!K.API_READY) return; // Si los datos no han llegado, esperamos
+
       const err = K.checkRange(inEl.value, outEl.value);
       if (err) { live.textContent = err; return; }
+      
       const g = parseInt(gEl.value, 10);
+      
+      // 1. Pedimos al backend las habitaciones libres para TODAS las categorías
+      const libresTodas = await K.getFreeRooms('todas', inEl.value, outEl.value);
+      const idsLibres = libresTodas.map(r => r.id); // Extraemos solo los IDs de las que están libres
+
       let count = 0;
+      
+      // 2. Actualizamos cada ventana
       items.forEach((it) => {
         const t = K.TYPES[it.room.type];
-        const free = K.isFree(it.room, inEl.value, outEl.value);
+        
+        // Verificamos si esta habitación está en la lista de libres que nos dio el backend
+        const free = idsLibres.includes(it.room.id); 
         const fits = t.capacity >= g;
         const lit = free && fits;
+        
         if (lit) count++;
+        
         const tip = it.win.querySelector('.tip');
         let label;
-        if (lit) label = `Hab. ${it.room.id}, ${t.short}: libre, ${K.fmt(t.rate)} por noche`;
-        else if (!fits) label = `Hab. ${it.room.id}, ${t.short}: capacidad máxima de ${t.capacity}`;
-        else label = `Hab. ${it.room.id}, ${t.short}: ocupada en esas fechas`;
+        if (lit) label = `Hab. ${it.room.numero}, ${t.short}: libre, ${K.fmt(t.rate)} por noche`;
+        else if (!fits) label = `Hab. ${it.room.numero}, ${t.short}: capacidad máxima de ${t.capacity}`;
+        else label = `Hab. ${it.room.numero}, ${t.short}: ocupada en esas fechas`;
         tip.textContent = label;
 
         // Sustituye el contenedor por enlace (libre) o por figura (no disponible)
@@ -64,6 +85,7 @@
         const setLit = () => it.win.classList.toggle('lit', lit);
         if (!booted && !reduce) { it.pending = lit; } else { setLit(); }
       });
+      
       const n = K.nights(inEl.value, outEl.value);
       live.innerHTML = `<strong>${count} de ${items.length}</strong> habitaciones libres para ${K.plural(g, 'huésped', 'huéspedes')}, del ${K.longDate(inEl.value)} al ${K.longDate(outEl.value)} (${K.plural(n, 'noche', 'noches')}).`;
 
@@ -76,6 +98,12 @@
         }
       }
     }
+
+    // 3. Escuchar cuando el backend termine de cargar los datos en data.js
+    document.addEventListener('datosListos', () => {
+      dibujarEstructura();
+      refresh();
+    });
 
     K.bindDates(inEl, outEl, refresh);
     gEl.addEventListener('change', refresh);
