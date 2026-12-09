@@ -16,21 +16,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Define image tag
+      
+      - name: Define image tag and lowercase owner
         id: meta
         run: |
           if [ -n "${{ inputs.image_tag }}" ]; then TAG="${{ inputs.image_tag }}"; else TAG="sha-${GITHUB_SHA::7}"; fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          # Convertimos el nombre del dueño a minúsculas para Docker
+          LOWER_OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          echo "owner=$LOWER_OWNER" >> "$GITHUB_OUTPUT"
+
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+          
       - uses: docker/build-push-action@v6
         with:
           context: ./backend
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/hotel-kajuol-api:${{ steps.meta.outputs.tag }}
+          # Usamos la variable en minúsculas que acabamos de crear
+          tags: ghcr.io/${{ steps.meta.outputs.owner }}/hotel-kajuol-api:${{ steps.meta.outputs.tag }}
+          
       - name: Trigger Render deployment
         env:
           DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
@@ -38,6 +46,7 @@ jobs:
         run: |
           test -n "$DEPLOY_HOOK" || (echo 'Falta configurar RENDER_DEPLOY_HOOK' && exit 1)
           curl --fail --silent --show-error -X POST "$DEPLOY_HOOK"
+          
       - name: Smoke test
         env:
           API_URL: ${{ secrets.PUBLIC_API_URL }}
