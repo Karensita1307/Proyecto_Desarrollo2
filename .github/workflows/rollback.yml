@@ -1,0 +1,37 @@
+name: Rollback
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Etiqueta ya publicada (sha-abc1234 o v0.1.0)'
+        required: true
+        type: string
+permissions:
+  packages: read
+concurrency:
+  group: production
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Redesplegar imagen existente
+        env:
+          TAG: ${{ inputs.image_tag }}
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          API_URL: ${{ secrets.PUBLIC_API_URL }}
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/hotel-kajuol-api:$TAG"
+          docker buildx imagetools inspect "$IMAGE" > /dev/null
+          COMMIT=$(docker pull -q "$IMAGE" >/dev/null && docker image inspect "$IMAGE" --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^GIT_COMMIT=//p')
+          test -n "$COMMIT" || { echo 'La imagen no registra su commit'; exit 1; }
+          curl -fsS -X POST -G --data-urlencode "imgURL=$IMAGE" "$HOOK"
+          for i in $(seq 1 40); do
+            if curl -fsS -m 10 "$API_URL/version" | grep -q "\"commit\":\"$COMMIT\"" && curl -fsS -m 10 "$API_URL/health"; then exit 0; fi
+            sleep 15
+          done
+          echo 'El rollback no se confirmó'; exit 1

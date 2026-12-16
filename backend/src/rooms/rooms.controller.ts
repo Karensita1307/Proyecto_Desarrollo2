@@ -1,4 +1,9 @@
-import { Controller, Get, Param, Query, Patch, Body } from '@nestjs/common';
+import { Controller, Get, Param, Query, Patch, Body, UseGuards, BadRequestException } from '@nestjs/common';
+import { AuthGuard } from '@nestjs/passport';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { UserRole } from '../entities/user.entity';
+import { RoomStatus } from '../entities/room.entity';
 import { RoomsService } from './rooms.service';
 
 @Controller('rooms')
@@ -12,5 +17,10 @@ export class RoomsController {
   @Get('types') getTypes() { return this.roomsService.getRoomTypes(); }
   @Get() getRooms() { return this.roomsService.getRooms(); }
   @Get(':id') getRoom(@Param('id') id: string) { return this.roomsService.getRoomById(id); }
-  @Patch(':id') updateRoom(@Param('id') id: string, @Body() body: any) { return this.roomsService.updateRoom(id, body); }
+  @UseGuards(AuthGuard('jwt'), RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.RECEPCIONISTA)
+  @Patch(':id') updateRoom(@Param('id') id: string, @Body() body: any) {
+    if (!Object.values(RoomStatus).includes(body?.estado)) throw new BadRequestException('Estado de habitación inválido.');
+    return this.roomsService.updateRoom(id, { estado: body.estado });
+  }
 }
