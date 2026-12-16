@@ -1,373 +1,141 @@
-# Hotel Kajuol --- Sistema de Gestión Hotelera
+# Hotel Kajuol — Sistema de Gestión Hotelera
 
-**Proyecto académico:** Desarrollo de Software II\
-**Institución:** Universidad del Valle --- Sede Tuluá
+Proyecto final de Desarrollo de Software II, Universidad del Valle, sede Tuluá.
 
-Hotel Kajuol es una aplicación web para la gestión de un establecimiento
-hotelero. Permite consultar habitaciones, verificar disponibilidad,
-realizar reservas, gestionar usuarios y administrar información mediante
-una API.
+## Plataformas
 
-El proyecto utiliza una arquitectura cliente-servidor compuesta por un
-frontend desarrollado con HTML, CSS y JavaScript, un backend construido
-con NestJS y una base de datos PostgreSQL alojada en Neon. La
-persistencia de datos se gestiona mediante TypeORM, migraciones y datos
-semilla.
+| Servicio | Uso | Enlace |
+|---|---|---|
+| **Neon** | Base de datos PostgreSQL | Conexión privada por variable de entorno |
+| **Render** | Backend (API NestJS con Docker) | https://proyecto-desarrollo2.onrender.com |
+| **Netlify** | Frontend (sitio estático) | https://hotel-kajuol.netlify.app |
+| **GitHub Releases** | Versiones publicadas | https://github.com/Karensita1307/Proyecto_Desarrollo2/releases |
 
-## 1. Tecnologías utilizadas
+## Funcionalidades
 
-  Componente                     Tecnología
-  ------------------------------ ----------------------------------
-  Frontend                       HTML5, CSS3 y JavaScript
-  Backend                        Node.js y NestJS
-  Lenguaje del backend           TypeScript
-  Base de datos                  PostgreSQL
-  Alojamiento de base de datos   Neon
-  ORM                            TypeORM
-  Autenticación                  JWT
-  Cifrado de contraseñas         bcrypt
-  Contenedores                   Docker y Docker Compose
-  Integración continua           GitHub Actions
-  Registro de imágenes           GitHub Container Registry (GHCR)
-  Despliegue del backend         Render
+- Catálogo de habitaciones por tipo, con capacidad, tarifa y amenidades.
+- Consulta de disponibilidad por fechas y tipo.
+- Reservas con código único, cálculo del total y recargo de temporada alta.
+- Consulta y cancelación de reservas por código.
+- Protección contra reservas simultáneas de la misma habitación.
+- Autenticación con JWT y control de acceso por rol.
+- Migraciones y datos semilla: 3 tipos y 15 habitaciones.
+- Endpoints de salud, versión y métricas.
+- CI, despliegue continuo, releases y recuperación de versiones.
 
-## 2. Requisitos previos
+## Arquitectura
 
-Antes de ejecutar el proyecto, es necesario contar con:
+```mermaid
+flowchart LR
+  U[Navegador] --> F[Frontend en Netlify]
+  F -->|HTTPS / JSON| A[API NestJS en Render]
+  A --> D[(PostgreSQL en Neon)]
+  G[GitHub Actions] -->|imagen Docker| R[GHCR]
+  R --> A
+  G -->|sitio estático| F
+```
 
--   Node.js 22.22 o superior.
--   npm.
--   Git.
--   Una cuenta en Neon para utilizar PostgreSQL.
--   Docker y Docker Compose (opcional, para ejecutar el proyecto
-    mediante contenedores).
+- **Frontend:** HTML, CSS y JavaScript. Es un sitio estático, por eso se publica en Netlify: tiene plan gratuito, entrega HTTPS y CDN, y no necesita servidor propio.
+- **API:** NestJS y TypeORM, empaquetada con Docker.
+- **Base de datos:** PostgreSQL en Neon, con migraciones y datos semilla (3 tipos y 15 habitaciones).
 
-## 3. Configuración de la base de datos en Neon
+La URL de la API que usa el frontend está en `frontend/js/api-config.js`.
 
-1.  Ingresa a [Neon](https://neon.tech/) y crea un proyecto PostgreSQL.
-2.  Desde el panel del proyecto, selecciona **Connect**.
-3.  Copia la cadena de conexión para Node.js, incluyendo la
-    configuración SSL.
-4.  En la carpeta `backend`, copia el archivo `.env.example` y crea un
-    archivo `.env`.
-5.  Configura las siguientes variables:
+## Ejecución local
 
-  -----------------------------------------------------------------------
-  Variable                            Descripción
-  ----------------------------------- -----------------------------------
-  `DATABASE_URL`                      Cadena de conexión a PostgreSQL en
-                                      Neon.
+Requiere Node.js 22 y una base PostgreSQL.
 
-  `JWT_SECRET`                        Clave privada para firmar los
-                                      tokens JWT.
+Crear `backend/.env`:
 
-  `CORS_ORIGINS`                      Orígenes autorizados para consumir
-                                      la API.
+```
+DATABASE_URL=postgresql://usuario:clave@host/base
+JWT_SECRET=una-clave-larga
+CORS_ORIGINS=http://localhost:5500
+```
 
-  `ADMIN_EMAIL`                       Correo de la cuenta administradora
-                                      (opcional).
+Opcionales para crear cuentas: `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `RECEPTION_EMAIL`, `RECEPTION_PASSWORD`.
 
-  `ADMIN_PASSWORD`                    Contraseña de la cuenta
-                                      administradora (opcional).
-
-  `RECEPTION_EMAIL`                   Correo de la cuenta de recepción
-                                      (opcional).
-
-  `RECEPTION_PASSWORD`                Contraseña de la cuenta de
-                                      recepción (opcional).
-  -----------------------------------------------------------------------
-
-**Importante:** No se deben publicar archivos `.env`, contraseñas,
-claves JWT ni cadenas de conexión. Estos datos deben mantenerse privados
-y configurarse mediante variables de entorno.
-
-La estructura de la base de datos se prepara mediante las migraciones y
-el mecanismo de inicialización del backend. El proyecto contempla tres
-tipos de habitaciones y quince habitaciones iniciales.
-
-## 4. Instalación y ejecución local
-
-### 4.1. Backend
-
-Abre una terminal y ejecuta:
-
-``` bash
+```bash
 cd backend
-```
-
-Instala las dependencias:
-
-``` bash
 npm ci
-```
-
-Configura el archivo `.env` con las credenciales de Neon y el secreto
-JWT.
-
-Compila el proyecto:
-
-``` bash
-npm run build
-```
-
-Inicia el servidor en modo desarrollo:
-
-``` bash
 npm run start:dev
 ```
 
-Cuando la API se encuentre funcionando, estará disponible en:
+En otra terminal:
 
-`http://localhost:3000`
-
-### 4.2. Frontend
-
-El frontend está desarrollado con HTML, CSS y JavaScript, por lo que no
-requiere instalar dependencias mediante npm.
-
-Se puede ejecutar utilizando una extensión como Live Server en Visual
-Studio Code.
-
-También es posible iniciar un servidor estático con Python:
-
-``` bash
+```bash
 cd frontend
-py -m http.server 5500
+python -m http.server 5500
 ```
 
-Después, abre en el navegador:
+Para usar la API local, cambiar temporalmente la URL de `api-config.js` por `http://localhost:3000`.
 
-`http://localhost:5500`
+`docker compose up --build` levanta los contenedores de la API, PostgreSQL y el frontend.
 
-La URL del backend se configura en:
+## API
 
-`frontend/js/api-config.js`
+| Método | Ruta | Acceso |
+|---|---|---|
+| GET | `/health`, `/version`, `/metrics` | Público |
+| POST | `/auth/register`, `/auth/login` | Público |
+| GET | `/rooms`, `/rooms/types`, `/rooms/:id`, `/rooms/available?in=&out=&type=` | Público |
+| PATCH | `/rooms/:id` (estado) | Administrador o recepcionista |
+| POST | `/reservations` | Público |
+| GET | `/reservations/code/:code` | Público con código |
+| PATCH | `/reservations/code/:code/cancel` | Público con código |
+| GET | `/reservations` | Administrador o recepcionista |
 
-En desarrollo se utiliza:
+## Reglas de reserva
 
-`http://localhost:3000`
+- No se permiten fechas pasadas, exceder la capacidad ni solapar reservas.
+- Total por noche según la tarifa, con 20 % de recargo en temporada alta (15 dic–15 ene y 15 jun–15 jul).
+- Cancelar con menos de 48 horas cobra una noche.
+- La habitación se bloquea en una transacción, así dos solicitudes simultáneas no confirman la misma.
 
-Para producción debe configurarse la URL HTTPS pública del backend.
+## Pruebas
 
-## 5. Endpoints principales de la API
+Desde `backend`:
 
-La API proporciona los siguientes endpoints:
-
-  ---------------------------------------------------------------------------------------------------------------
-  Método                  Ruta                                                            Descripción
-  ----------------------- --------------------------------------------------------------- -----------------------
-  GET                     `/health`                                                       Comprueba el estado de
-                                                                                          la API y la conexión a
-                                                                                          la base de datos.
-
-  GET                     `/version`                                                      Consulta la versión y
-                                                                                          el commit del proyecto.
-
-  GET                     `/metrics`                                                      Obtiene métricas
-                                                                                          básicas del servicio.
-
-  GET                     `/rooms/types`                                                  Consulta los tipos de
-                                                                                          habitaciones.
-
-  GET                     `/rooms`                                                        Lista las habitaciones
-                                                                                          registradas.
-
-  GET                     `/rooms/:id`                                                    Consulta una habitación
-                                                                                          por su identificador.
-
-  GET                     `/rooms/available?in=YYYY-MM-DD&out=YYYY-MM-DD&type=estandar`   Consulta las
-                                                                                          habitaciones
-                                                                                          disponibles para un
-                                                                                          rango de fechas y tipo.
-
-  PATCH                   `/rooms/:id`                                                    Actualiza información
-                                                                                          de una habitación.
-
-  POST                    `/auth/register`                                                Registra un huésped.
-
-  POST                    `/auth/login`                                                   Inicia sesión y genera
-                                                                                          un token JWT.
-
-  POST                    `/reservations`                                                 Crea una reserva para
-                                                                                          la habitación
-                                                                                          seleccionada.
-
-  GET                     `/reservations/code/:code`                                      Consulta una reserva
-                                                                                          mediante su código.
-
-  PATCH                   `/reservations/code/:code/cancel`                               Cancela una reserva.
-
-  GET                     `/reservations`                                                 Lista las reservas.
-                                                                                          Requiere autenticación
-                                                                                          y rol autorizado.
-  ---------------------------------------------------------------------------------------------------------------
-
-### Validación de disponibilidad y reservas
-
-El sistema verifica que una habitación no tenga reservas confirmadas u
-otros estados activos que se crucen con el rango de fechas solicitado.
-
-Para evitar conflictos, el servicio de reservas utiliza:
-
--   Transacciones de base de datos.
--   Bloqueo pesimista de filas mediante `pessimistic_write`.
--   Validación de fechas superpuestas.
--   Exclusión de reservas canceladas en las consultas de disponibilidad.
-
-La validación se realiza nuevamente en el backend antes de guardar la
-reserva, evitando depender únicamente de la información mostrada en el
-frontend.
-
-## 6. Ejecución con Docker Compose
-
-El proyecto incluye configuración para ejecutar los servicios mediante
-Docker Compose.
-
-1.  Copia el archivo `.env.example` de la raíz y crea un archivo `.env`.
-2.  Configura `JWT_SECRET` y las demás variables necesarias.
-3.  Configura `DATABASE_URL` según el entorno que deseas utilizar.
-
-Ejecuta:
-
-``` bash
-docker compose up --build
+```bash
+npm run lint
+npm test -- --coverage   # mínimo 70 % de ramas
+npm run test:e2e         # requiere DATABASE_URL de pruebas y JWT_SECRET
 ```
 
-Servicios y direcciones:
+Las pruebas e2e incluyen la de concurrencia. Usar una base de pruebas, nunca la de producción, porque crean reservas.
 
-  Servicio           Dirección
-  ------------------ -------------------------
-  Frontend           `http://localhost:8080`
-  Backend            `http://localhost:3000`
-  PostgreSQL local   Puerto interno `5432`
+## Integración y despliegue
 
-Si se configura una URL de Neon, el backend utiliza esa base de datos
-externa. Si se deja vacía, se utiliza PostgreSQL local, de acuerdo con
-la configuración de Docker Compose.
+| Workflow | Cuándo corre | Qué hace |
+|---|---|---|
+| `ci.yml` | Pull request, y desde Deploy y Release | Lint, pruebas, e2e y construcción Docker |
+| `deploy.yml` | Push a `main` | CI, imagen en GHCR, API en Render, frontend en Netlify y smoke test |
+| `release.yml` | Etiqueta `v*` | ZIP, `SHA256SUMS.txt`, notas e imagen con la versión |
+| `rollback.yml` | Manual | Vuelve a desplegar una imagen anterior |
 
-## 7. Integración continua y despliegue
+Secretos de GitHub Actions: `RENDER_DEPLOY_HOOK`, `PUBLIC_API_URL`, `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID`.
 
-El proyecto incorpora flujos de trabajo automatizados mediante GitHub
-Actions.
+Variables en Render: `DATABASE_URL`, `JWT_SECRET`, `CORS_ORIGINS` (debe incluir la URL de Netlify, sin barra final).
 
-### Workflows
+## Releases
 
-  -----------------------------------------------------------------------
-  Workflow                            Función
-  ----------------------------------- -----------------------------------
-  `ci.yml`                            Ejecuta instalación, compilación,
-                                      pruebas y lint del backend en los
-                                      eventos configurados.
+Las versiones siguen SemVer (`vMAYOR.MENOR.PARCHE`). Al subir una etiqueta `v*`, `release.yml` ejecuta el CI y publica en GitHub Releases:
 
-  `deploy.yml`                        Construye y publica la imagen
-                                      Docker en GHCR, activa el
-                                      despliegue en Render y ejecuta una
-                                      comprobación del servicio.
+- El código en `hotel-kajuol-vX.Y.Z.zip`.
+- La verificación de integridad en `SHA256SUMS.txt`.
+- Las notas tomadas de `CHANGELOG.md`.
+- La imagen Docker etiquetada con la versión en GHCR.
 
-  `release.yml`                       Genera un archivo ZIP y su
-                                      correspondiente SHA256SUMS al
-                                      publicar etiquetas de versión `v*`.
-  -----------------------------------------------------------------------
+Para publicar una versión:
 
-### Configuración de despliegue
+1. Crear una rama y abrir un PR revisado por otro integrante.
+2. Subir la versión en `backend/package.json` y describirla en `CHANGELOG.md`.
+3. Unir a `main` y esperar que Deploy termine bien.
+4. Etiquetar:
 
-En los secretos de GitHub Actions se deben configurar:
-
--   `RENDER_DEPLOY_HOOK`
--   `PUBLIC_API_URL`
-
-En las variables de entorno del servicio de Render se deben configurar:
-
--   `DATABASE_URL`
--   `JWT_SECRET`
--   `CORS_ORIGINS`
--   `APP_VERSION`
-
-El backend debe utilizar la imagen publicada en GitHub Container
-Registry.
-
-El frontend debe publicarse como sitio estático y configurarse para
-consumir la URL HTTPS pública de la API.
-
-### Recuperación de versiones
-
-El workflow de despliegue permite iniciar una recuperación manual desde:
-
-**GitHub → Actions → Deploy → Run workflow**
-
-Se debe indicar la etiqueta de la imagen anterior mediante el parámetro
-`image_tag`.
-
-## 8. Seguridad
-
-El proyecto contempla las siguientes medidas:
-
--   Las contraseñas se almacenan utilizando bcrypt.
--   Los tokens de autenticación se firman mediante una clave JWT
-    privada.
--   Las credenciales de Neon se gestionan mediante variables de entorno.
--   El registro público asigna el rol de huésped y no permite que un
-    usuario se registre como administrador.
--   Las cuentas de administración y recepción se configuran mediante
-    variables de entorno.
--   Los endpoints administrativos protegidos utilizan autenticación JWT
-    y validación de roles.
--   Las reservas se validan en el backend antes de almacenarse.
--   La cancelación contempla un cargo equivalente a una noche cuando
-    faltan menos de 48 horas para la llegada.
-
-## 9. Pruebas realizadas
-
-Durante la integración y validación del proyecto se realizaron las
-siguientes comprobaciones:
-
-  Prueba                                                   Resultado
-  -------------------------------------------------------- -----------
-  Conexión del backend con Neon                            Correcta
-  Inicialización de tipos y habitaciones                   Correcta
-  Consulta de habitaciones desde la API                    Correcta
-  Comunicación entre frontend y backend                    Correcta
-  Registro de reservas en PostgreSQL                       Correcta
-  Consulta de reservas mediante código                     Correcta
-  Consulta de disponibilidad por fechas                    Correcta
-  Exclusión de habitaciones con reservas superpuestas      Correcta
-  Prueba de concurrencia con dos solicitudes simultáneas   Correcta
-
-### Evidencia de concurrencia
-
-Se enviaron dos solicitudes simultáneas para reservar la habitación 103,
-con entrada el 15 de diciembre de 2026 y salida el 17 de diciembre de
-2026.
-
-Los resultados fueron:
-
--   Primera solicitud: reserva confirmada con código `KAJ-3A79DB30`.
--   Segunda solicitud: rechazada con código HTTP 400 y el mensaje: «La
-    habitación ya está reservada para esas fechas».
-
-Esta prueba permitió comprobar el funcionamiento del bloqueo pesimista y
-la validación de conflictos de fechas implementados en el servicio de
-reservas.
-
-## 10. Estado y alcance del proyecto
-
-El proyecto cuenta con la conexión funcional entre frontend, backend y
-PostgreSQL en Neon. También se ha comprobado el registro de reservas, la
-consulta de disponibilidad y la protección frente a solicitudes
-concurrentes para una misma habitación y un mismo rango de fechas.
-
-Entre los aspectos que deben completarse o verificarse antes de la
-entrega final se encuentran:
-
--   Implementación y validación de los módulos de dotación y minibar.
--   Generación del PDF de cuenta.
--   Panel administrativo.
--   CRUD completo con las restricciones de acceso por rol.
--   Verificación de la cobertura de ramas exigida.
--   Ejecución de las pruebas unitarias y de integración requeridas.
--   Verificación de los despliegues reales y de las versiones
-    publicadas.
--   Comprobación del proceso de recuperación de versiones.
-
-El estado de cada funcionalidad debe actualizarse a medida que se
-complete y se compruebe su funcionamiento.
+```bash
+git checkout main
+git pull
+git tag -a vX.Y.Z -m "Release vX.Y.Z"
+git push origin vX.Y.Z
+```
