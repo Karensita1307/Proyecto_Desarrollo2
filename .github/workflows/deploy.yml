@@ -2,58 +2,59 @@ name: Deploy
 on:
   push:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      image_tag:
-        description: 'Etiqueta de imagen existente para recuperación (ej. sha-abc1234)'
-        required: false
-        type: string
 permissions:
   contents: read
   packages: write
+concurrency:
+  group: production
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
   deploy:
+    needs: ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      
-      - name: Define image tag and lowercase owner
+      - name: Metadatos
         id: meta
         run: |
-          if [ -n "${{ inputs.image_tag }}" ]; then TAG="${{ inputs.image_tag }}"; else TAG="sha-${GITHUB_SHA::7}"; fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          # Convertimos el nombre del dueño a minúsculas para Docker
-          LOWER_OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
-          echo "owner=$LOWER_OWNER" >> "$GITHUB_OUTPUT"
-
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/hotel-kajuol-api" >> "$GITHUB_OUTPUT"
+          echo "commit=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p "require('./backend/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-          
       - uses: docker/build-push-action@v6
         with:
           context: ./backend
           push: true
-          # Usamos la variable en minúsculas que acabamos de crear
-          tags: ghcr.io/${{ steps.meta.outputs.owner }}/hotel-kajuol-api:${{ steps.meta.outputs.tag }}
-          
-      - name: Trigger Render deployment
+          tags: ${{ steps.meta.outputs.image }}:sha-${{ steps.meta.outputs.commit }}
+          build-args: |
+            GIT_COMMIT=${{ steps.meta.outputs.commit }}
+            APP_VERSION=${{ steps.meta.outputs.version }}
+      - name: Desplegar API
         env:
-          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
-          IMAGE_TAG: ${{ steps.meta.outputs.tag }}
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          IMAGE: ${{ steps.meta.outputs.image }}:sha-${{ steps.meta.outputs.commit }}
         run: |
-          test -n "$DEPLOY_HOOK" || (echo 'Falta configurar RENDER_DEPLOY_HOOK' && exit 1)
-          curl --fail --silent --show-error -X POST "$DEPLOY_HOOK"
-          
+          test -n "$HOOK" || { echo 'Falta RENDER_DEPLOY_HOOK'; exit 1; }
+          curl -fsS -X POST -G --data-urlencode "imgURL=$IMAGE" "$HOOK"
+      - name: Desplegar frontend
+        env:
+          HOOK: ${{ secrets.RENDER_FRONTEND_DEPLOY_HOOK }}
+        run: |
+          test -n "$HOOK" || { echo 'Falta RENDER_FRONTEND_DEPLOY_HOOK'; exit 1; }
+          curl -fsS -X POST "$HOOK"
       - name: Smoke test
         env:
           API_URL: ${{ secrets.PUBLIC_API_URL }}
+          COMMIT: ${{ steps.meta.outputs.commit }}
         run: |
-          test -n "$API_URL" || (echo 'Falta configurar PUBLIC_API_URL' && exit 1)
-          for attempt in $(seq 1 20); do
-            if curl --fail --silent "$API_URL/health"; then exit 0; fi
+          test -n "$API_URL" || { echo 'Falta PUBLIC_API_URL'; exit 1; }
+          for i in $(seq 1 40); do
+            if curl -fsS -m 10 "$API_URL/version" | grep -q "\"commit\":\"$COMMIT\"" && curl -fsS -m 10 "$API_URL/health"; then exit 0; fi
             sleep 15
           done
-          echo 'El smoke test no pudo confirmar el servicio' && exit 1
+          echo 'La versión nueva no respondió'; exit 1

@@ -9,6 +9,9 @@ RUN npm run build
 # Runtime stage: non-root user
 FROM node:22-alpine AS runner
 ENV NODE_ENV=production
+ARG GIT_COMMIT=local
+ARG APP_VERSION=0.1.0
+ENV GIT_COMMIT=$GIT_COMMIT APP_VERSION=$APP_VERSION
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force

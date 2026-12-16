@@ -4,27 +4,34 @@ on:
     tags: ['v*']
 permissions:
   contents: write
+  packages: write
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
   release:
+    needs: ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Build and package
+      - name: Empaquetar y extraer notas
         run: |
-          cd backend
-          npm ci
-          npm run build
-          cd ..
-          mkdir -p release
-          zip -r "release/hotel-kajuol-${GITHUB_REF_NAME}.zip" backend frontend compose.yaml README.md -x '*/node_modules/*' '*/.env'
-          cd release
-          sha256sum *.zip > SHA256SUMS.txt
+          VERSION="${GITHUB_REF_NAME#v}"
+          test "$VERSION" = "$(node -p "require('./backend/package.json').version")" || { echo 'La etiqueta no coincide con package.json'; exit 1; }
+          awk -v v="$VERSION" 'index($0,"## ["v"]")==1{f=1;next} /^## \[/{f=0} f' CHANGELOG.md > notes.md
+          test -s notes.md || { echo 'Falta la versión en CHANGELOG.md'; exit 1; }
+          mkdir release
+          git archive --format=zip -o "release/hotel-kajuol-$GITHUB_REF_NAME.zip" HEAD
+          cd release && sha256sum *.zip > SHA256SUMS.txt
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Etiquetar la imagen ya desplegada con la versión
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/hotel-kajuol-api"
+          docker buildx imagetools create -t "$IMAGE:$GITHUB_REF_NAME" "$IMAGE:sha-${GITHUB_SHA::7}"
       - uses: softprops/action-gh-release@v2
         with:
-          files: |
-            release/*.zip
-            release/SHA256SUMS.txt
-          generate_release_notes: true
+          body_path: notes.md
+          files: release/*
